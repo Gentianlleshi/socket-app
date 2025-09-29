@@ -1,5 +1,7 @@
 const { Server } = require('socket.io');
 const http = require('http');
+const https = require('https');
+const fs = require('fs');
 
 // Setup environment variables
 const setupSocketEnv = () => {
@@ -13,14 +15,29 @@ const setupSocketEnv = () => {
 
 setupSocketEnv();
 
-const server = http.createServer();
+// Create HTTPS server with SSL certificates
+let server;
+try {
+  // Try to load SSL certificates
+  const privateKey = fs.readFileSync('/home/ubuntu/ssl/privkey.pem', 'utf8');
+  const certificate = fs.readFileSync('/home/ubuntu/ssl/fullchain.pem', 'utf8');
+  
+  const credentials = { key: privateKey, cert: certificate };
+  server = https.createServer(credentials);
+  console.log('🔒 HTTPS server created with SSL certificates');
+} catch (error) {
+  // Fallback to HTTP if certificates not found
+  console.log('⚠️  SSL certificates not found, using HTTP server');
+  server = http.createServer();
+}
 const io = new Server(server, {
   cors: {
     origin: [
       "https://main.d2ugy4lzh9knjp.amplifyapp.com",
+      "http://main.d2ugy4lzh9knjp.amplifyapp.com",
       "http://localhost:3000",
       "http://127.0.0.1:3000",
-      "http://3.66.189.145:3001"
+      "http://3.66.189.145"
     ],
     methods: ["GET", "POST"],
     credentials: true,
@@ -196,7 +213,8 @@ io.engine.on('connection_error', (err) => {
 const PORT = process.env.SOCKET_PORT || 3001;
 
 server.listen(PORT, () => {
-  console.log(`Socket.IO server running on port ${PORT}`);
+  const protocol = server instanceof https.Server ? 'HTTPS' : 'HTTP';
+  console.log(`🔌 Socket.IO server running on ${protocol} port ${PORT}`);
 });
 
 // Graceful shutdown
