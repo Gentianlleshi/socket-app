@@ -22,10 +22,10 @@ sudo npm install -g pm2
 echo "📦 Installing Nginx..."
 sudo apt install -y nginx
 
-# Clone repository (replace with your actual repo URL)
+# Clone repository
 echo "📦 Cloning repository..."
-git clone https://github.com/your-username/tiptop.git
-cd tiptop/socket-app
+git clone https://github.com/Gentianlleshi/socket-app.git
+cd socket-app
 
 # Install dependencies
 echo "📦 Installing dependencies..."
