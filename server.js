@@ -19,8 +19,8 @@ setupSocketEnv();
 let server;
 try {
   // Try to load SSL certificates
-  const privateKey = fs.readFileSync('/home/ubuntu/ssl/privkey.pem', 'utf8');
-  const certificate = fs.readFileSync('/home/ubuntu/ssl/fullchain.pem', 'utf8');
+  const privateKey = fs.readFileSync('/home/ubuntu/ssl/key.pem', 'utf8');
+  const certificate = fs.readFileSync('/home/ubuntu/ssl/cert.pem', 'utf8');
   
   const credentials = { key: privateKey, cert: certificate };
   server = https.createServer(credentials);
