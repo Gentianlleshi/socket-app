@@ -1,0 +1,21 @@
+{
+  "name": "tiptop-socket-server",
+  "version": "1.0.0",
+  "description": "Socket.IO server for TipTop real-time features",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "pm2:start": "pm2 start server.js --name tiptop-socket",
+    "pm2:stop": "pm2 stop tiptop-socket",
+    "pm2:restart": "pm2 restart tiptop-socket",
+    "pm2:logs": "pm2 logs tiptop-socket",
+    "deploy": "chmod +x deploy-ec2.sh && ./deploy-ec2.sh"
+  },
+  "dependencies": {
+    "socket.io": "^4.7.5"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
