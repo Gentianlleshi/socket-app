@@ -19,7 +19,8 @@ const io = new Server(server, {
     origin: [
       "https://main.d2ugy4lzh9knjp.amplifyapp.com",
       "http://localhost:3000",
-      "http://127.0.0.1:3000"
+      "http://127.0.0.1:3000",
+      "http://3.66.189.145:3001"
     ],
     methods: ["GET", "POST"],
     credentials: true,
