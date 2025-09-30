@@ -15,23 +15,19 @@ setupSocketEnv();
 
 // On Render, TLS is terminated at the edge. Use a single HTTP server bound to PORT.
 const server = http.createServer();
-const io = new Server(server, {
-  cors: {
-    origin: [
-      "https://main.d2ugy4lzh9knjp.amplifyapp.com",
-      "https://socket-app-5wg6.onrender.com",
-      "http://localhost:3000",
-      "http://127.0.0.1:3000"
-    ],
-    methods: ["GET", "POST"],
-    credentials: true,
-    allowedHeaders: ["*"]
-  },
-  allowEIO3: true
-});
 
-// Handle HTTP endpoint on the same server for /emit
+// Add basic HTTP endpoints before Socket.IO
 server.on('request', (req, res) => {
+  if (req.method === 'GET' && req.url === '/') {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end('Socket server is running');
+    return;
+  }
+  if (req.method === 'GET' && req.url === '/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ status: 'ok' }));
+    return;
+  }
   if (req.method === 'POST' && req.url === '/emit') {
     let body = '';
     req.on('data', chunk => {
@@ -118,16 +114,24 @@ server.on('request', (req, res) => {
         res.end(JSON.stringify({ error: 'Failed to process request' }));
       }
     });
-  } else if ((req.method === 'GET' || req.method === 'HEAD') && req.url === '/') {
-    res.writeHead(200, { 'Content-Type': 'text/plain' });
-    return res.end('Socket server is running');
-  } else if ((req.method === 'GET' || req.method === 'HEAD') && req.url && req.url.startsWith('/health')) {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ status: 'ok' }));
-  } else {
-    res.writeHead(404, { 'Content-Type': 'text/plain' });
-    return res.end('Not found');
+    return;
   }
+  // For all other requests, let Socket.IO handle them
+});
+
+const io = new Server(server, {
+  cors: {
+    origin: [
+      "https://main.d2ugy4lzh9knjp.amplifyapp.com",
+      "https://socket-app-5wg6.onrender.com",
+      "http://localhost:3000",
+      "http://127.0.0.1:3000"
+    ],
+    methods: ["GET", "POST"],
+    credentials: true,
+    allowedHeaders: ["*"]
+  },
+  allowEIO3: true
 });
 
 // Store connected users and their roles
