@@ -1,3 +1,4 @@
+const express = require('express');
 const { Server } = require('socket.io');
 const http = require('http');
 
@@ -13,111 +14,80 @@ const setupSocketEnv = () => {
 
 setupSocketEnv();
 
-// On Render, TLS is terminated at the edge. Use a single HTTP server bound to PORT.
-const server = http.createServer();
-
-// Add basic HTTP endpoints before Socket.IO
-server.on('request', (req, res) => {
-  if (req.method === 'GET' && req.url === '/') {
-    res.writeHead(200, { 'Content-Type': 'text/plain' });
-    res.end('Socket server is running');
-    return;
-  }
-  if (req.method === 'GET' && req.url === '/health') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ status: 'ok' }));
-    return;
-  }
-  if (req.method === 'POST' && req.url === '/emit') {
-    let body = '';
-    req.on('data', chunk => {
-      body += chunk.toString();
-    });
-    req.on('end', () => {
-      try {
-        const { event, data } = JSON.parse(body);
-        
-        // Emit the event to the appropriate rooms
-        switch (event) {
-          case 'order_status_changed':
-            const { orderId, businessId, newStatus, oldStatus, tableId, orderData } = data;
-            
-            // Emit to business room
-            io.to(`business_${businessId}`).emit('order_status_changed', {
-              orderId,
-              newStatus,
-              oldStatus,
-              tableId,
-              orderData,
-              timestamp: new Date().toISOString()
-            });
-
-            // Emit to specific table room if available
-            if (tableId) {
-              io.to(`table_${tableId}`).emit('table_order_update', {
-                orderId,
-                newStatus,
-                oldStatus,
-                orderData,
-                timestamp: new Date().toISOString()
-              });
-            }
-            break;
-
-          case 'order_created':
-            const { orderId: newOrderId, businessId: newBusinessId, tableId: newTableId, orderData: newOrderData } = data;
-            
-            // Emit to business room
-            io.to(`business_${newBusinessId}`).emit('order_created', {
-              orderId: newOrderId,
-              tableId: newTableId,
-              orderData: newOrderData,
-              timestamp: new Date().toISOString()
-            });
-
-            // Emit to specific table room if available
-            if (newTableId) {
-              io.to(`table_${newTableId}`).emit('table_new_order', {
-                orderId: newOrderId,
-                orderData: newOrderData,
-                timestamp: new Date().toISOString()
-              });
-            }
-            break;
-
-          case 'notification':
-            const { userId, businessId: notifBusinessId, notification } = data;
-            
-            // Emit to specific user
-            io.to(`user_${userId}`).emit('new_notification', {
-              notification,
-              timestamp: new Date().toISOString()
-            });
-
-            // Also emit to business room for admin notifications
-            if (notification.type === 'subscription_payment' || notification.type === 'cash_orders_payment') {
-              io.to(`business_${notifBusinessId}`).emit('admin_notification', {
-                notification,
-                timestamp: new Date().toISOString()
-              });
-            }
-            break;
-
-          default:
+// On Render, TLS is terminated at the edge. Use Express + single HTTP server bound to PORT.
+const app = express();
+app.get('/', (_req, res) => res.status(200).send('Socket server is running'));
+app.get('/health', (_req, res) => res.status(200).json({ status: 'ok' }));
+app.post('/emit', express.json(), (req, res) => {
+  try {
+    const { event, data } = req.body || {};
+    if (!event) {
+      return res.status(400).json({ error: 'Missing event' });
+    }
+    switch (event) {
+      case 'order_status_changed': {
+        const { orderId, businessId, newStatus, oldStatus, tableId, orderData } = data || {};
+        io.to(`business_${businessId}`).emit('order_status_changed', {
+          orderId,
+          newStatus,
+          oldStatus,
+          tableId,
+          orderData,
+          timestamp: new Date().toISOString()
+        });
+        if (tableId) {
+          io.to(`table_${tableId}`).emit('table_order_update', {
+            orderId,
+            newStatus,
+            oldStatus,
+            orderData,
+            timestamp: new Date().toISOString()
+          });
         }
-        
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ success: true }));
-      } catch (error) {
-        console.error('API server: Error processing emit request:', error);
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Failed to process request' }));
+        break;
       }
-    });
-    return;
+      case 'order_created': {
+        const { orderId: newOrderId, businessId: newBusinessId, tableId: newTableId, orderData: newOrderData } = data || {};
+        io.to(`business_${newBusinessId}`).emit('order_created', {
+          orderId: newOrderId,
+          tableId: newTableId,
+          orderData: newOrderData,
+          timestamp: new Date().toISOString()
+        });
+        if (newTableId) {
+          io.to(`table_${newTableId}`).emit('table_new_order', {
+            orderId: newOrderId,
+            orderData: newOrderData,
+            timestamp: new Date().toISOString()
+          });
+        }
+        break;
+      }
+      case 'notification': {
+        const { userId, businessId: notifBusinessId, notification } = data || {};
+        io.to(`user_${userId}`).emit('new_notification', {
+          notification,
+          timestamp: new Date().toISOString()
+        });
+        if (notification && (notification.type === 'subscription_payment' || notification.type === 'cash_orders_payment')) {
+          io.to(`business_${notifBusinessId}`).emit('admin_notification', {
+            notification,
+            timestamp: new Date().toISOString()
+          });
+        }
+        break;
+      }
+      default:
+        return res.status(400).json({ error: 'Unknown event' });
+    }
+    return res.status(200).json({ success: true });
+  } catch (err) {
+    console.error('API /emit error:', err);
+    return res.status(500).json({ error: 'Failed to process request' });
   }
-  // For all other requests, let Socket.IO handle them
 });
+
+const server = http.createServer(app);
 
 const io = new Server(server, {
   cors: {
@@ -131,7 +101,9 @@ const io = new Server(server, {
     credentials: true,
     allowedHeaders: ["*"]
   },
-  allowEIO3: true
+  allowEIO3: true,
+  transports: ['websocket'],
+  allowUpgrades: false
 });
 
 // Store connected users and their roles
@@ -197,7 +169,6 @@ io.engine.on('connection_error', (err) => {
 });
 
 const PORT = process.env.PORT || process.env.SOCKET_PORT || 3001;
-
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`🔌 Socket.IO server running on port ${PORT}`);
 });
