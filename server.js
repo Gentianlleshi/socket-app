@@ -118,12 +118,15 @@ server.on('request', (req, res) => {
         res.end(JSON.stringify({ error: 'Failed to process request' }));
       }
     });
-  } else if (req.method === 'GET' && req.url === '/') {
+  } else if ((req.method === 'GET' || req.method === 'HEAD') && req.url === '/') {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
-    res.end('Socket server is running');
-  } else if (req.method === 'GET' && req.url?.startsWith('/health')) {
+    return res.end('Socket server is running');
+  } else if ((req.method === 'GET' || req.method === 'HEAD') && req.url && req.url.startsWith('/health')) {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ status: 'ok' }));
+    return res.end(JSON.stringify({ status: 'ok' }));
+  } else {
+    res.writeHead(404, { 'Content-Type': 'text/plain' });
+    return res.end('Not found');
   }
 });
 
