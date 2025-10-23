@@ -5,10 +5,10 @@ const http = require('http');
 // Setup environment variables
 const setupSocketEnv = () => {
   if (!process.env.SOCKET_PORT) {
-    process.env.SOCKET_PORT = '3001';
+    process.env.SOCKET_PORT = process.env.NODE_ENV === 'production' ? '8080' : '3001';
   }
   if (!process.env.NEXTAUTH_URL) {
-    process.env.NEXTAUTH_URL = 'https://main.d2ugy4lzh9knjp.amplifyapp.com';
+    process.env.NEXTAUTH_URL = 'https://tiptopsrl.com/';
   }
 };
 
@@ -92,7 +92,8 @@ const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
     origin: [
-      "https://main.d2ugy4lzh9knjp.amplifyapp.com",
+      "https://tiptopsrl.com",
+      "https://main.d3iaxloumjpn2v.amplifyapp.com",
       "https://socket-app-5wg6.onrender.com",
       "http://localhost:3000",
       "http://127.0.0.1:3000"

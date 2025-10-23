@@ -10,6 +10,7 @@
     "pm2:stop": "pm2 stop tiptop-socket",
     "pm2:restart": "pm2 restart tiptop-socket",
     "pm2:logs": "pm2 logs tiptop-socket",
+    "deploy:eb": "chmod +x deploy-eb.sh && ./deploy-eb.sh",
     "deploy": "chmod +x deploy-ec2.sh && ./deploy-ec2.sh"
   },
   "dependencies": {
