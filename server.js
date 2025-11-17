@@ -8,7 +8,7 @@ const setupSocketEnv = () => {
     process.env.SOCKET_PORT = process.env.NODE_ENV === 'production' ? '8080' : '3001';
   }
   if (!process.env.NEXTAUTH_URL) {
-    process.env.NEXTAUTH_URL = 'https://tiptopsrl.com/';
+    process.env.NEXTAUTH_URL = 'https://tiptopsrl.com';
   }
 };
 
@@ -72,6 +72,35 @@ app.post('/emit', express.json(), (req, res) => {
         if (notification && (notification.type === 'subscription_payment' || notification.type === 'cash_orders_payment')) {
           io.to(`business_${notifBusinessId}`).emit('admin_notification', {
             notification,
+            timestamp: new Date().toISOString()
+          });
+        }
+        break;
+      }
+      case 'order_item_ready': {
+        const { userId, businessId, orderId, orderProductId, tableId, tableName, itemName } = data || {};
+        
+        // Emit to specific waiter user
+        if (userId) {
+          io.to(`user_${userId}`).emit('item_ready_notification', {
+            orderId,
+            orderProductId,
+            businessId,
+            tableId,
+            tableName,
+            itemName,
+            timestamp: new Date().toISOString()
+          });
+        }
+        
+        // Also emit to business room for real-time order updates
+        if (businessId) {
+          io.to(`business_${businessId}`).emit('order_item_ready', {
+            orderId,
+            orderProductId,
+            tableId,
+            tableName,
+            itemName,
             timestamp: new Date().toISOString()
           });
         }
