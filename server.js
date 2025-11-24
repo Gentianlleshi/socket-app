@@ -1,14 +1,15 @@
-const express = require('express');
-const { Server } = require('socket.io');
-const http = require('http');
+const express = require("express");
+const { Server } = require("socket.io");
+const http = require("http");
 
 // Setup environment variables
 const setupSocketEnv = () => {
   if (!process.env.SOCKET_PORT) {
-    process.env.SOCKET_PORT = process.env.NODE_ENV === 'production' ? '8080' : '3001';
+    process.env.SOCKET_PORT =
+      process.env.NODE_ENV === "production" ? "8080" : "3001";
   }
   if (!process.env.NEXTAUTH_URL) {
-    process.env.NEXTAUTH_URL = 'https://tiptopsrl.com';
+    process.env.NEXTAUTH_URL = "https://tiptopsrl.com";
   }
 };
 
@@ -16,103 +17,184 @@ setupSocketEnv();
 
 // On Render, TLS is terminated at the edge. Use Express + single HTTP server bound to PORT.
 const app = express();
-app.get('/', (_req, res) => res.status(200).send('Socket server is running'));
-app.get('/health', (_req, res) => res.status(200).json({ status: 'ok' }));
-app.post('/emit', express.json(), (req, res) => {
+app.get("/", (_req, res) => res.status(200).send("Socket server is running"));
+app.get("/health", (_req, res) => res.status(200).json({ status: "ok" }));
+app.post("/emit", express.json(), (req, res) => {
   try {
     const { event, data } = req.body || {};
     if (!event) {
-      return res.status(400).json({ error: 'Missing event' });
+      return res.status(400).json({ error: "Missing event" });
     }
     switch (event) {
-      case 'order_status_changed': {
-        const { orderId, businessId, newStatus, oldStatus, tableId, orderData } = data || {};
-        io.to(`business_${businessId}`).emit('order_status_changed', {
+      case "order_status_changed": {
+        const {
+          orderId,
+          businessId,
+          newStatus,
+          oldStatus,
+          tableId,
+          orderData,
+        } = data || {};
+        io.to(`business_${businessId}`).emit("order_status_changed", {
           orderId,
           newStatus,
           oldStatus,
           tableId,
           orderData,
-          timestamp: new Date().toISOString()
+          timestamp: new Date().toISOString(),
         });
         if (tableId) {
-          io.to(`table_${tableId}`).emit('table_order_update', {
+          io.to(`table_${tableId}`).emit("table_order_update", {
             orderId,
             newStatus,
             oldStatus,
             orderData,
-            timestamp: new Date().toISOString()
+            timestamp: new Date().toISOString(),
           });
         }
         break;
       }
-      case 'order_created': {
-        const { orderId: newOrderId, businessId: newBusinessId, tableId: newTableId, orderData: newOrderData } = data || {};
-        io.to(`business_${newBusinessId}`).emit('order_created', {
+      case "order_created": {
+        const {
+          orderId: newOrderId,
+          businessId: newBusinessId,
+          tableId: newTableId,
+          orderData: newOrderData,
+        } = data || {};
+        io.to(`business_${newBusinessId}`).emit("order_created", {
           orderId: newOrderId,
           tableId: newTableId,
           orderData: newOrderData,
-          timestamp: new Date().toISOString()
+          timestamp: new Date().toISOString(),
         });
         if (newTableId) {
-          io.to(`table_${newTableId}`).emit('table_new_order', {
+          io.to(`table_${newTableId}`).emit("table_new_order", {
             orderId: newOrderId,
             orderData: newOrderData,
-            timestamp: new Date().toISOString()
+            timestamp: new Date().toISOString(),
           });
         }
         break;
       }
-      case 'notification': {
-        const { userId, businessId: notifBusinessId, notification } = data || {};
-        io.to(`user_${userId}`).emit('new_notification', {
+      case "notification": {
+        const {
+          userId,
+          businessId: notifBusinessId,
           notification,
-          timestamp: new Date().toISOString()
+        } = data || {};
+        io.to(`user_${userId}`).emit("new_notification", {
+          notification,
+          timestamp: new Date().toISOString(),
         });
-        if (notification && (notification.type === 'subscription_payment' || notification.type === 'cash_orders_payment')) {
-          io.to(`business_${notifBusinessId}`).emit('admin_notification', {
+        if (
+          notification &&
+          (notification.type === "subscription_payment" ||
+            notification.type === "cash_orders_payment")
+        ) {
+          io.to(`business_${notifBusinessId}`).emit("admin_notification", {
             notification,
-            timestamp: new Date().toISOString()
+            timestamp: new Date().toISOString(),
           });
         }
         break;
       }
-      case 'order_item_ready': {
-        const { userId, businessId, orderId, orderProductId, tableId, tableName, itemName } = data || {};
-        
+      case "order_item_ready": {
+        const {
+          userId,
+          businessId,
+          orderId,
+          orderProductId,
+          tableId,
+          tableName,
+          itemName,
+        } = data || {};
+
         // Emit to specific waiter user
         if (userId) {
-          io.to(`user_${userId}`).emit('item_ready_notification', {
+          io.to(`user_${userId}`).emit("item_ready_notification", {
             orderId,
             orderProductId,
             businessId,
             tableId,
             tableName,
             itemName,
-            timestamp: new Date().toISOString()
+            timestamp: new Date().toISOString(),
           });
         }
-        
+
         // Also emit to business room for real-time order updates
         if (businessId) {
-          io.to(`business_${businessId}`).emit('order_item_ready', {
+          io.to(`business_${businessId}`).emit("order_item_ready", {
             orderId,
             orderProductId,
             tableId,
             tableName,
             itemName,
-            timestamp: new Date().toISOString()
+            timestamp: new Date().toISOString(),
           });
         }
         break;
       }
+      case "waiter_assistance_request": {
+        const {
+          businessId: assistanceBusinessId,
+          tableId: assistanceTableId,
+          tableName,
+          requestType,
+          requestTypeLabel,
+          comment,
+          timestamp: assistanceTimestamp,
+          waiterIds,
+        } = data || {};
+
+        // Emit to specific waiter users if provided
+        if (waiterIds && Array.isArray(waiterIds) && waiterIds.length > 0) {
+          waiterIds.forEach((waiterId) => {
+            io.to(`user_${waiterId}`).emit("new_notification", {
+              notification: {
+                type: "waiter_assistance_request",
+                title: "Richiesta Assistenza Cliente",
+                message: `Richiesta assistenza da Tavolo ${tableName}: ${requestTypeLabel}${
+                  comment ? ` - ${comment}` : ""
+                }`,
+                data: {
+                  tableId: assistanceTableId,
+                  tableName,
+                  requestType,
+                  requestTypeLabel,
+                  comment: comment || null,
+                  timestamp: assistanceTimestamp || new Date().toISOString(),
+                },
+              },
+              timestamp: assistanceTimestamp || new Date().toISOString(),
+            });
+          });
+        }
+
+        // Also emit to business room for awareness (but waiters should only see if they're in waiterIds)
+        if (assistanceBusinessId) {
+          io.to(`business_${assistanceBusinessId}`).emit(
+            "waiter_assistance_request",
+            {
+              tableId: assistanceTableId,
+              tableName,
+              requestType,
+              requestTypeLabel,
+              comment: comment || null,
+              timestamp: assistanceTimestamp || new Date().toISOString(),
+              waiterIds: waiterIds || [],
+            }
+          );
+        }
+        break;
+      }
       default:
-        return res.status(400).json({ error: 'Unknown event' });
+        return res.status(400).json({ error: "Unknown event" });
     }
     return res.status(200).json({ success: true });
   } catch (err) {
-    console.error('API /emit error:', err);
-    return res.status(500).json({ error: 'Failed to process request' });
+    console.error("API /emit error:", err);
+    return res.status(500).json({ error: "Failed to process request" });
   }
 });
 
@@ -125,63 +207,63 @@ const io = new Server(server, {
       "https://main.d3iaxloumjpn2v.amplifyapp.com",
       "https://socket-app-5wg6.onrender.com",
       "http://localhost:3000",
-      "http://127.0.0.1:3000"
+      "http://127.0.0.1:3000",
     ],
     methods: ["GET", "POST"],
     credentials: true,
-    allowedHeaders: ["*"]
+    allowedHeaders: ["*"],
   },
   allowEIO3: true,
-  transports: ['websocket'],
-  allowUpgrades: false
+  transports: ["websocket"],
+  allowUpgrades: false,
 });
 
 // Store connected users and their roles
 const connectedUsers = new Map();
 
 // Socket.IO event handlers
-io.on('connection', (socket) => {
+io.on("connection", (socket) => {
   console.log(`User connected: ${socket.id}`);
 
   // Handle authentication
-  socket.on('authenticate', (data) => {
+  socket.on("authenticate", (data) => {
     const { userId, businessId, role } = data;
-    
+
     if (!userId || !businessId || !role) {
-      socket.emit('auth_error', { message: 'Missing authentication data' });
+      socket.emit("auth_error", { message: "Missing authentication data" });
       return;
     }
 
     // Store user info
     connectedUsers.set(socket.id, { userId, businessId, role });
-    
+
     // Join role-based rooms
     socket.join(`business_${businessId}`);
     socket.join(`role_${role.toLowerCase()}`);
     socket.join(`user_${userId}`);
 
-    socket.emit('authenticated', { 
-      message: 'Successfully authenticated',
+    socket.emit("authenticated", {
+      message: "Successfully authenticated",
       userId,
       businessId,
-      role
+      role,
     });
   });
 
   // Handle joining table rooms
-  socket.on('join_table', (data) => {
+  socket.on("join_table", (data) => {
     const { tableId } = data;
     socket.join(`table_${tableId}`);
   });
 
   // Handle leaving table rooms
-  socket.on('leave_table', (data) => {
+  socket.on("leave_table", (data) => {
     const { tableId } = data;
     socket.leave(`table_${tableId}`);
   });
 
   // Handle disconnect
-  socket.on('disconnect', (reason) => {
+  socket.on("disconnect", (reason) => {
     const userInfo = connectedUsers.get(socket.id);
     if (userInfo) {
       connectedUsers.delete(socket.id);
@@ -189,29 +271,27 @@ io.on('connection', (socket) => {
   });
 
   // Handle errors
-  socket.on('error', (error) => {
+  socket.on("error", (error) => {
     console.error(`Socket error:`, error);
   });
 });
 
-io.engine.on('connection_error', (err) => {
-  console.error('Connection error:', err.message);
+io.engine.on("connection_error", (err) => {
+  console.error("Connection error:", err.message);
 });
 
 const PORT = process.env.PORT || process.env.SOCKET_PORT || 3001;
-server.listen(PORT, '0.0.0.0', () => {
+server.listen(PORT, "0.0.0.0", () => {
   console.log(`🔌 Socket.IO server running on port ${PORT}`);
 });
 
 // Graceful shutdown
-process.on('SIGTERM', () => {
-  server.close(() => {
-  });
+process.on("SIGTERM", () => {
+  server.close(() => {});
 });
 
-process.on('SIGINT', () => {
-  server.close(() => {
-  });
+process.on("SIGINT", () => {
+  server.close(() => {});
 });
 
 module.exports = { io, server };
