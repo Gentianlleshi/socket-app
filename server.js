@@ -147,28 +147,56 @@ app.post("/emit", express.json(), (req, res) => {
           waiterIds,
         } = data || {};
 
+        console.log(
+          `[Socket Server] Received waiter_assistance_request for ${
+            waiterIds?.length || 0
+          } waiter(s)`
+        );
+
         // Emit to specific waiter users if provided
         if (waiterIds && Array.isArray(waiterIds) && waiterIds.length > 0) {
           waiterIds.forEach((waiterId) => {
-            io.to(`user_${waiterId}`).emit("new_notification", {
-              notification: {
-                type: "waiter_assistance_request",
-                title: "Richiesta Assistenza Cliente",
-                message: `Richiesta assistenza da Tavolo ${tableName}: ${requestTypeLabel}${
-                  comment ? ` - ${comment}` : ""
-                }`,
-                data: {
-                  tableId: assistanceTableId,
-                  tableName,
-                  requestType,
-                  requestTypeLabel,
-                  comment: comment || null,
-                  timestamp: assistanceTimestamp || new Date().toISOString(),
-                },
+            const notificationData = {
+              type: "waiter_assistance_request",
+              title: "Richiesta Assistenza Cliente",
+              message: `Richiesta assistenza da Tavolo ${tableName}: ${requestTypeLabel}${
+                comment ? ` - ${comment}` : ""
+              }`,
+              priority: "high",
+              businessId: assistanceBusinessId,
+              userId: waiterId,
+              data: {
+                tableId: assistanceTableId,
+                tableName,
+                requestType,
+                requestTypeLabel,
+                comment: comment || null,
+                timestamp: assistanceTimestamp || new Date().toISOString(),
               },
+              messageData: {
+                tableId: assistanceTableId,
+                tableName,
+                requestType,
+                requestTypeLabel,
+                comment: comment || null,
+                timestamp: assistanceTimestamp || new Date().toISOString(),
+              },
+            };
+
+            console.log(
+              `[Socket Server] Emitting new_notification to user_${waiterId}`,
+              notificationData
+            );
+
+            io.to(`user_${waiterId}`).emit("new_notification", {
+              notification: notificationData,
               timestamp: assistanceTimestamp || new Date().toISOString(),
             });
           });
+        } else {
+          console.log(
+            `[Socket Server] No waiterIds provided, skipping user-specific emissions`
+          );
         }
 
         // Also emit to business room for awareness (but waiters should only see if they're in waiterIds)
