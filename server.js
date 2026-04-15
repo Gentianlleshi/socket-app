@@ -107,31 +107,64 @@ app.post("/emit", express.json(), (req, res) => {
           tableId,
           tableName,
           itemName,
+          categoryName,
+          isCustomDailyMenu,
+          menuType,
         } = data || {};
+
+        const readyPayload = {
+          orderId,
+          orderProductId,
+          businessId,
+          tableId,
+          tableName,
+          itemName,
+          categoryName,
+          isCustomDailyMenu,
+          menuType,
+          timestamp: new Date().toISOString(),
+        };
 
         // Emit to specific waiter user
         if (userId) {
-          io.to(`user_${userId}`).emit("item_ready_notification", {
-            orderId,
-            orderProductId,
-            businessId,
-            tableId,
-            tableName,
-            itemName,
-            timestamp: new Date().toISOString(),
-          });
+          io.to(`user_${userId}`).emit("item_ready_notification", readyPayload);
         }
 
         // Also emit to business room for real-time order updates
         if (businessId) {
-          io.to(`business_${businessId}`).emit("order_item_ready", {
-            orderId,
-            orderProductId,
-            tableId,
-            tableName,
-            itemName,
-            timestamp: new Date().toISOString(),
-          });
+          io.to(`business_${businessId}`).emit("order_item_ready", readyPayload);
+        }
+        break;
+      }
+      case "order_item_sent_kitchen": {
+        const {
+          userId: kitchenUserId,
+          businessId: kitchenBusinessId,
+          orderId: kitchenOrderId,
+          orderProductId: kitchenOrderProductId,
+          tableId: kitchenTableId,
+          tableName: kitchenTableName,
+          itemName: kitchenItemName,
+          categoryName: kitchenCategoryName,
+          isCustomDailyMenu: kitchenIsCustomDailyMenu,
+          menuType: kitchenMenuType,
+        } = data || {};
+
+        const payload = {
+          orderId: kitchenOrderId,
+          orderProductId: kitchenOrderProductId,
+          businessId: kitchenBusinessId,
+          tableId: kitchenTableId,
+          tableName: kitchenTableName,
+          itemName: kitchenItemName,
+          categoryName: kitchenCategoryName,
+          isCustomDailyMenu: kitchenIsCustomDailyMenu,
+          menuType: kitchenMenuType,
+          timestamp: new Date().toISOString(),
+        };
+
+        if (kitchenUserId) {
+          io.to(`user_${kitchenUserId}`).emit("order_item_sent_kitchen", payload);
         }
         break;
       }
@@ -228,15 +261,59 @@ app.post("/emit", express.json(), (req, res) => {
 
 const server = http.createServer(app);
 
+// Get allowed CORS origins from environment or use defaults
+const getAllowedOrigins = () => {
+  const origins = [];
+
+  // Add origins from environment variable (comma-separated)
+  if (process.env.SOCKET_CORS_ORIGINS) {
+    origins.push(
+      ...process.env.SOCKET_CORS_ORIGINS.split(",").map((origin) =>
+        origin.trim()
+      )
+    );
+  }
+
+  // Add NEXTAUTH_URL if set
+  if (process.env.NEXTAUTH_URL) {
+    origins.push(process.env.NEXTAUTH_URL);
+  }
+
+  // Add NEXT_PUBLIC_SOCKET_URL if set (for frontend URL)
+  if (process.env.NEXT_PUBLIC_SOCKET_URL) {
+    // Extract the origin from the socket URL if it's a full URL
+    try {
+      const url = new URL(process.env.NEXT_PUBLIC_SOCKET_URL);
+      // This is the socket URL itself, but we want the frontend URL
+      // So we'll use NEXTAUTH_URL instead
+    } catch (e) {
+      // Not a valid URL, skip
+    }
+  }
+
+  // Add production defaults if in production
+  if (process.env.NODE_ENV === "production") {
+    // Keep existing production domains as fallbacks
+    if (!origins.includes("https://tiptopsrl.com")) {
+      origins.push("https://tiptopsrl.com");
+    }
+    if (!origins.includes("https://main.d3iaxloumjpn2v.amplifyapp.com")) {
+      origins.push("https://main.d3iaxloumjpn2v.amplifyapp.com");
+    }
+  }
+
+  // Always add localhost for development
+  if (process.env.NODE_ENV !== "production") {
+    origins.push("http://localhost:3000", "http://127.0.0.1:3000");
+  }
+
+  // Remove duplicates
+  return [...new Set(origins)];
+};
+
 const io = new Server(server, {
   cors: {
-    origin: [
-      "https://tiptopsrl.com",
-      "https://main.d3iaxloumjpn2v.amplifyapp.com",
-      "https://socket-app-5wg6.onrender.com",
-      "http://localhost:3000",
-      "http://127.0.0.1:3000",
-    ],
+    origin: getAllowedOrigins(),
     methods: ["GET", "POST"],
     credentials: true,
     allowedHeaders: ["*"],
@@ -311,6 +388,8 @@ io.engine.on("connection_error", (err) => {
 const PORT = process.env.PORT || process.env.SOCKET_PORT || 3001;
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`🔌 Socket.IO server running on port ${PORT}`);
+  console.log(`📡 CORS enabled for: ${getAllowedOrigins().join(", ")}`);
+  console.log(`🌍 Environment: ${process.env.NODE_ENV || "development"}`);
 });
 
 // Graceful shutdown
