@@ -168,6 +168,37 @@ app.post("/emit", express.json(), (req, res) => {
         }
         break;
       }
+      case "order_line_updated": {
+        const {
+          orderId: lineOrderId,
+          businessId: lineBusinessId,
+          tableId: lineTableId,
+          orderData: lineOrderData,
+          kitchenUserIds,
+        } = data || {};
+        const linePayload = {
+          orderId: lineOrderId,
+          tableId: lineTableId,
+          orderData: lineOrderData,
+          newStatus:
+            lineOrderData && typeof lineOrderData === "object"
+              ? lineOrderData.status
+              : undefined,
+          timestamp: new Date().toISOString(),
+        };
+        if (lineBusinessId) {
+          io.to(`business_${lineBusinessId}`).emit(
+            "order_line_updated",
+            linePayload
+          );
+        }
+        if (Array.isArray(kitchenUserIds)) {
+          kitchenUserIds.forEach((userId) => {
+            io.to(`user_${userId}`).emit("order_line_updated", linePayload);
+          });
+        }
+        break;
+      }
       case "waiter_assistance_request": {
         const {
           businessId: assistanceBusinessId,
